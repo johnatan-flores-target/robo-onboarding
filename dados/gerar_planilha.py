@@ -7,6 +7,7 @@ Uso: python -m dados.gerar_planilha [--quantidade 12] [--saida dados/admissoes.x
 """
 import argparse
 import random
+import unicodedata
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -27,6 +28,16 @@ CARGOS = {
 GESTORES = {d: f"gestor.{d.split()[0].lower().replace('ç', 'c').replace('õ', 'o')}@nimbus.local" for d in CARGOS}
 
 
+def email_ficticio(nome: str) -> str:
+    """
+    nome.sobrenome@example.com. O domínio example.com é reservado (RFC 2606) e nunca entrega
+    mensagens: mesmo que o robô seja apontado para um servidor de e-mail real por engano,
+    nada chega a uma pessoa de verdade.
+    """
+    ascii_ = unicodedata.normalize("NFKD", nome).encode("ascii", "ignore").decode().lower().split()
+    return f"{ascii_[0]}.{ascii_[-1]}@example.com"
+
+
 def gerar(quantidade: int = 12, semente: int = 42, hoje: date | None = None) -> list[dict]:
     hoje = hoje or date.today()
     fake = Faker("pt_BR")
@@ -35,10 +46,11 @@ def gerar(quantidade: int = 12, semente: int = 42, hoje: date | None = None) -> 
     linhas = []
     for _ in range(quantidade):
         depto = rnd.choice(list(CARGOS))
+        nome = f"{fake.first_name()} {fake.last_name()}"
         linhas.append({
-            "nome": f"{fake.first_name()} {fake.last_name()}",
+            "nome": nome,
             "cpf": fake.cpf(),
-            "email_pessoal": fake.free_email(),
+            "email_pessoal": email_ficticio(nome),
             "cargo": rnd.choice(CARGOS[depto]),
             "departamento": depto,
             "gestor_email": GESTORES[depto],
@@ -49,7 +61,7 @@ def gerar(quantidade: int = 12, semente: int = 42, hoje: date | None = None) -> 
     if quantidade >= 8:
         linhas[-4]["cpf"] = "123.456.789-00"                       # dígitos verificadores errados
         linhas[-3]["data_inicio"] = hoje - timedelta(days=3)        # data no passado
-        linhas[-2]["email_pessoal"] = "sem-arroba.exemplo.com"      # e-mail malformado
+        linhas[-2]["email_pessoal"] = "sem-arroba.example.com"      # e-mail malformado
         linhas[-1]["cpf"] = linhas[0]["cpf"]                        # mesma pessoa duas vezes
     return linhas
 

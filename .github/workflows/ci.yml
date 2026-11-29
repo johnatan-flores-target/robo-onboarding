@@ -24,4 +24,7 @@ jobs:
           cache: pip
           cache-dependency-path: requirements-dev.txt
       - run: pip install -r requirements-dev.txt
+      # Os testes de ponta a ponta usam um navegador real para operar o portal.
+      - name: Instalar o navegador do robô
+        run: python -m playwright install --with-deps chromium
       - run: python -m pytest -v

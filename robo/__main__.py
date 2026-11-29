@@ -1,0 +1,65 @@
+"""
+Robô de onboarding.
+
+Uso:
+  python -m robo                       # processa dados/admissoes.xlsx
+  python -m robo --planilha outra.xlsx
+  python -m robo --visivel             # mostra o navegador trabalhando (precisa de tela)
+"""
+import argparse
+import logging
+import sys
+from collections import Counter
+from pathlib import Path
+
+from .config import RAIZ, Config
+from .executor import CONCLUIDA, FALHOU, REJEITADA, executar
+from .planilha import PlanilhaInvalida, ler_admissoes
+from .emails import ServicoDeEmailInacessivel
+from .portal import ErroNoPortal, PortalInacessivel
+
+
+def configurar_log(pasta: Path) -> None:
+    pasta.mkdir(parents=True, exist_ok=True)
+    formato = logging.Formatter("%(asctime)s %(levelname)-7s %(message)s", "%H:%M:%S")
+    raiz = logging.getLogger("robo")
+    raiz.setLevel(logging.INFO)
+    for handler in (logging.StreamHandler(sys.stdout), logging.FileHandler(pasta / "robo.log", encoding="utf-8")):
+        handler.setFormatter(formato)
+        raiz.addHandler(handler)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Robô de onboarding de funcionários")
+    parser.add_argument("--planilha", type=Path, default=RAIZ / "dados" / "admissoes.xlsx")
+    parser.add_argument("--visivel", action="store_true", help="abre o navegador com tela")
+    args = parser.parse_args()
+
+    config = Config.do_ambiente()
+    configurar_log(config.pasta_saida)
+    try:
+        admissoes = ler_admissoes(args.planilha)
+    except PlanilhaInvalida as erro:
+        print(erro, file=sys.stderr)
+        return 2
+
+    try:
+        resultados = executar(admissoes, config, visivel=args.visivel)
+    except (PortalInacessivel, ErroNoPortal, ServicoDeEmailInacessivel) as erro:
+        # Problema que impede o robô de começar: mensagem clara, sem rastro técnico na tela.
+        logging.getLogger("robo").error(str(erro))
+        return 2
+
+    print("\nResumo")
+    print(f"{'Linha':>5}  {'Status':<10} {'CPF':<15} {'Login':<18} Detalhe")
+    for r in resultados:
+        detalhe = f"[{r.etapa}] {r.detalhe}" if r.etapa else r.detalhe
+        print(f"{r.linha:>5}  {r.status:<10} {r.cpf:<15} {r.login:<18} {detalhe}")
+    total = Counter(r.status for r in resultados)
+    print(f"\n{total[CONCLUIDA]} concluídas, {total[REJEITADA]} rejeitadas na validação, {total[FALHOU]} com falha.")
+    print(f"Contratos em {config.pasta_saida / 'contratos'}; e-mails na caixa do Mailpit (porta 8025).")
+    return 1 if total[FALHOU] else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

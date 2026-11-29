@@ -27,3 +27,10 @@ def test_salva_planilha_com_cabecalho(tmp_path):
     ws = load_workbook(destino).active
     assert [c.value for c in ws[1]] == COLUNAS
     assert ws.max_row == 13
+
+
+def test_emails_ficticios_usam_dominio_reservado():
+    """example.com nunca entrega mensagens: protege pessoas reais mesmo com configuração errada."""
+    linhas = gerar(12, hoje=HOJE)
+    validos = [l["email_pessoal"] for l in linhas if "@" in l["email_pessoal"]]
+    assert validos and all(e.endswith("@example.com") for e in validos)
