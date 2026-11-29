@@ -1,0 +1,30 @@
+:root { --azul: #1f4e79; --borda: #c9d3dd; --fundo: #eef2f6; --erro: #a4262c; --ok: #1e6b3a; }
+* { box-sizing: border-box; }
+body { margin: 0; font-family: Segoe UI, Tahoma, sans-serif; background: var(--fundo); color: #1b1b1b; font-size: 15px; }
+.topo { display: flex; justify-content: space-between; align-items: center; padding: .7rem 1.5rem; background: var(--azul); color: #fff; }
+.marca { font-weight: 600; }
+nav { display: flex; gap: 1rem; align-items: center; }
+nav a, .link { color: #fff; text-decoration: none; background: none; border: 0; font: inherit; cursor: pointer; padding: 0; margin: 0; }
+nav form { margin: 0; }
+main { max-width: 980px; margin: 2rem auto; padding: 0 1rem; }
+.cartao { background: #fff; border: 1px solid var(--borda); border-radius: 4px; padding: 1.5rem; }
+.estreito { max-width: 480px; margin: 0 auto; }
+h1 { margin: 0 0 1rem; font-size: 1.35rem; color: var(--azul); }
+label { display: block; margin: .8rem 0 .25rem; font-weight: 600; }
+input, select { width: 100%; padding: .5rem; border: 1px solid var(--borda); border-radius: 3px; font: inherit; }
+button, .botao { margin-top: 1.2rem; padding: .55rem 1.1rem; background: var(--azul); color: #fff; border: 0; border-radius: 3px; font: inherit; cursor: pointer; text-decoration: none; display: inline-block; }
+.barra { display: flex; justify-content: space-between; align-items: center; }
+.barra .botao { margin-top: 0; }
+.busca { display: flex; gap: .5rem; align-items: end; margin: 1rem 0; }
+.busca label { margin: 0 .5rem 0 0; white-space: nowrap; align-self: center; }
+.busca button { margin-top: 0; }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; padding: .5rem; border-bottom: 1px solid var(--borda); }
+.vazio { color: #666; }
+.erro { background: #fde7e9; color: var(--erro); padding: .7rem; border-radius: 3px; }
+.sucesso { background: #e6f4ea; color: var(--ok); padding: .7rem; border-radius: 3px; margin-bottom: 1rem; }
+.aviso { font-size: .85rem; }
+dl { display: grid; grid-template-columns: 11rem 1fr; gap: .4rem; }
+dt { font-weight: 600; }
+dd { margin: 0; }
+footer { text-align: center; color: #666; font-size: .8rem; margin: 2rem 0; }

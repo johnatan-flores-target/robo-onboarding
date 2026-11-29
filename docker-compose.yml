@@ -1,0 +1,10 @@
+services:
+  # Servidor de e-mail de teste: captura tudo o que o robô envia (nada sai para a internet).
+  # Caixa de entrada visível no navegador, na porta 8025.
+  mailpit:
+    image: axllent/mailpit:v1.33.1
+    container_name: onboarding-mailpit
+    ports:
+      - "8025:8025"   # caixa de entrada (web)
+      - "1025:1025"   # SMTP
+    restart: unless-stopped

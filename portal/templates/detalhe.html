@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block titulo %}{{ conta.nome }}{% endblock %}
+{% block conteudo %}
+<section class="cartao estreito">
+  <h1>{{ conta.nome }}</h1>
+  {% if senha_temporaria %}
+    <div class="sucesso" role="status">
+      <p>Conta criada com sucesso.</p>
+      <p>Senha temporária: <strong id="senha-temporaria">{{ senha_temporaria }}</strong></p>
+      <p class="aviso">Anote agora: ela não será exibida novamente.</p>
+    </div>
+  {% endif %}
+  <dl>
+    <dt>Login</dt><dd id="login">{{ conta.login }}</dd>
+    <dt>E-mail corporativo</dt><dd id="email">{{ conta.email }}</dd>
+    <dt>Departamento</dt><dd>{{ conta.departamento }}</dd>
+    <dt>Cargo</dt><dd>{{ conta.cargo }}</dd>
+    <dt>Gestor</dt><dd>{{ conta.gestor_email }}</dd>
+    <dt>Criada em</dt><dd>{{ conta.criada_em }}</dd>
+  </dl>
+</section>
+{% endblock %}

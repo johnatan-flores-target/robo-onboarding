@@ -1,0 +1,12 @@
+[project]
+name = "robo-onboarding"
+version = "0.1.0"
+description = "Robô de RPA que automatiza a admissão de funcionários: conta, contrato, agenda e boas-vindas."
+requires-python = ">=3.12"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+filterwarnings = [
+    # Aviso interno do Starlette sobre o cliente de testes; não afeta o projeto.
+    "ignore:Using `httpx` with `starlette.testclient`",
+]

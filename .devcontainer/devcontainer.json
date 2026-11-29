@@ -1,0 +1,24 @@
+{
+  "name": "Robô de Onboarding (Python + Playwright)",
+  "image": "mcr.microsoft.com/devcontainers/base:ubuntu-24.04",
+  "features": {
+    "ghcr.io/devcontainers/features/docker-in-docker:2": {}
+  },
+  "forwardPorts": [8000, 8025],
+  "portsAttributes": {
+    "8000": { "label": "Portal de Identidade" },
+    "8025": { "label": "Caixa de e-mail (Mailpit)" },
+    "1025": { "label": "SMTP", "onAutoForward": "ignore" }
+  },
+  "postCreateCommand": "bash scripts/setup-dev.sh",
+  "postStartCommand": "docker compose up -d mailpit",
+  "customizations": {
+    "vscode": {
+      "extensions": ["ms-python.python", "ms-python.vscode-pylance"],
+      "settings": {
+        "python.defaultInterpreterPath": "${containerWorkspaceFolder}/.venv/bin/python",
+        "python.terminal.activateEnvironment": true
+      }
+    }
+  }
+}

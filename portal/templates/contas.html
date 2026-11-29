@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block titulo %}Contas{% endblock %}
+{% block conteudo %}
+<section class="cartao">
+  <div class="barra">
+    <h1>Contas</h1>
+    <a class="botao" href="/contas/nova">Nova conta</a>
+  </div>
+  <form method="get" action="/contas" class="busca" role="search">
+    <label for="cpf">Buscar por CPF</label>
+    <input id="cpf" name="cpf" value="{{ busca }}" placeholder="000.000.000-00" />
+    <button type="submit">Buscar</button>
+  </form>
+  <table>
+    <thead><tr><th>Nome</th><th>Login</th><th>Departamento</th><th>Cargo</th><th>Criada em</th></tr></thead>
+    <tbody>
+      {% for c in contas %}
+        <tr>
+          <td><a href="/contas/{{ c.id }}">{{ c.nome }}</a></td>
+          <td>{{ c.login }}</td><td>{{ c.departamento }}</td><td>{{ c.cargo }}</td><td>{{ c.criada_em }}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="5" class="vazio">Nenhuma conta encontrada.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

@@ -1,1 +1,77 @@
-# robo-onboarding
+# 🤖 Robô de Onboarding: RPA para admissão de funcionários
+
+[![CI](https://github.com/johnatantech/robo-onboarding/actions/workflows/ci.yml/badge.svg)](https://github.com/johnatantech/robo-onboarding/actions/workflows/ci.yml)
+
+Robô de **RPA em Python** que automatiza a admissão de novos funcionários a partir de uma planilha
+do RH: cria a conta no portal corporativo **pela interface**, gera o contrato em Word, agenda o
+primeiro dia e envia o e-mail de boas-vindas. Projeto de portfólio com foco em **robustez**:
+retomada do ponto em que parou, sem duplicidade, novas tentativas em falhas passageiras e
+relatório final.
+
+> Todos os sistemas e dados são fictícios e fazem parte do próprio projeto. Nenhum sistema de
+> terceiros é automatizado e nada é enviado para fora do ambiente.
+
+## O processo automatizado
+Para cada linha da planilha de admissões:
+
+1. **Valida** os dados (CPF, e-mails, data de início futura). Linhas com problema vão para o
+   relatório, sem travar as demais.
+2. **Cria a conta** no Portal de Identidade, preenchendo o formulário como uma pessoa faria.
+3. **Gera o contrato** em Word a partir de um modelo.
+4. **Agenda o primeiro dia** com convite de calendário para o funcionário e o gestor.
+5. **Envia o e-mail de boas-vindas** com login, contrato e instruções.
+6. **Registra o resultado** de cada etapa e gera um relatório em Excel.
+
+## Os sistemas simulados
+| Sistema | O que é | Onde |
+|---------|---------|------|
+| Portal de Identidade | Sistema web **sem API** (como muitos legados), com login, CSRF e senha temporária exibida uma única vez | `portal/`, porta 8000 |
+| Caixa de e-mail de teste | [Mailpit](https://mailpit.axllent.org): captura os e-mails enviados e mostra no navegador | porta 8025 |
+| Planilha de admissões | Pessoas fictícias geradas com Faker (CPFs válidos), com 4 linhas problemáticas de propósito | `dados/` |
+
+O portal pode simular **instabilidade** (`PORTAL_FALHA_PERCENTUAL`) e **lentidão**
+(`PORTAL_LENTIDAO_MS`), para demonstrar como o robô se recupera de falhas reais.
+
+## Stack
+| Camada | Tecnologia |
+|--------|-----------|
+| Robô | Python 3.12, Playwright |
+| Documentos | python-docx (contrato), openpyxl (planilhas), icalendar (convites) |
+| Portal simulado | FastAPI, Jinja2, SQLite |
+| Testes | pytest |
+| Ambiente | GitHub Codespaces / Dev Containers, Docker Compose |
+| CI | GitHub Actions |
+
+## Como rodar
+O jeito mais simples é abrir no **GitHub Codespaces**: o ambiente se configura sozinho (dependências,
+navegador do robô, servidor de e-mail, credenciais aleatórias e planilha fictícia).
+
+```bash
+bash scripts/subir-portal.sh        # Portal de Identidade em http://localhost:8000
+python -m pytest                    # testes
+```
+
+As credenciais do portal ficam no arquivo `.env` (gerado pelo `scripts/setup-dev.sh`, fora do Git).
+
+## Decisões técnicas
+- **Portal sem API de propósito**: o robô opera a interface, localizando campos pelos rótulos que
+  uma pessoa vê, o que torna a automação resistente a mudanças internas do HTML.
+- **Segurança mesmo no sistema simulado**: senhas com PBKDF2 e sal aleatório, comparação em tempo
+  constante, proteção CSRF nos formulários e credenciais fora do código.
+- **Dados pessoais protegidos**: CPF mascarado em logs e relatórios (`***.982.247-**`).
+- **Versões fixas e com pelo menos 14 dias de publicação**, reduzindo o risco de pacotes comprometidos.
+
+## Roadmap
+| Fase | Entrega | Status |
+|------|---------|--------|
+| 1 | Fundação: portal simulado, e-mail de teste, planilha fictícia, validações | ✅ |
+| 2 | As etapas do robô (conta, contrato, agenda, e-mail) | ⏳ |
+| 3 | Orquestração: estado, retomada, novas tentativas, tratamento de falhas | ⏳ |
+| 4 | Relatório final e painel de acompanhamento | ⏳ |
+| 5 | Testes de ponta a ponta, README final e demonstração em vídeo | ⏳ |
+
+## Autor
+**Johnatan Flores**
+
+- GitHub: [@johnatantech](https://github.com/johnatantech)
+- Portfólio: [johnatantech.github.io](https://johnatantech.github.io)

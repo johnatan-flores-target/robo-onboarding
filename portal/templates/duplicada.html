@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block titulo %}Conta já existe{% endblock %}
+{% block conteudo %}
+<section class="cartao estreito">
+  <h1>Conta já existe</h1>
+  <p class="erro" role="alert">Já existe uma conta para este CPF.</p>
+  <p><a id="conta-existente" href="/contas/{{ conta_id }}">Ver conta existente</a></p>
+</section>
+{% endblock %}
