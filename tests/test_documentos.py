@@ -65,3 +65,10 @@ def test_credenciais_vao_separadas_e_so_para_o_funcionario():
 
 def test_senha_nao_aparece_na_representacao_da_conta():
     assert "Abc123def456" not in repr(CONTA)  # protege contra vazamento em logs
+
+
+def test_concordancia_no_resumo():
+    from robo.formatos import contar
+    assert contar(1, "concluída", "concluídas") == "1 concluída"
+    assert contar(0, "concluída", "concluídas") == "0 concluídas"
+    assert contar(2, "falha", "falhas") == "2 falhas"

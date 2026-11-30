@@ -50,15 +50,26 @@ navegador do robô, servidor de e-mail, credenciais aleatórias e planilha fict�
 ```bash
 bash scripts/subir-portal.sh        # Portal de Identidade em http://localhost:8000
 python -m robo                      # em outro terminal: roda o robô sobre dados/admissoes.xlsx
+python -m robo.painel               # painel de acompanhamento em http://localhost:8001
 python -m pytest                    # testes (inclui ponta a ponta com navegador real)
 ```
 
 Ao final, o robô mostra um resumo por linha (concluída, em atenção, rejeitada na validação ou com
-falha, e em qual etapa). **Rodar de novo retoma de onde parou**: o que já foi concluído não se
+falha, e em qual etapa) e gera um **relatório em Excel** em `saida/relatorios/`. **Rodar de novo retoma de onde parou**: o que já foi concluído não se
 repete, e as linhas que falharam são tentadas outra vez. Para começar do zero: `python -m robo --zerar-estado`. Os contratos ficam em `saida/contratos/`, os prints de falhas em `saida/erros/`, o log
 em `saida/robo.log`, e os e-mails aparecem na caixa do Mailpit (porta 8025).
 
 As credenciais do portal ficam no arquivo `.env` (gerado pelo `scripts/setup-dev.sh`, fora do Git).
+
+## O que o RH recebe
+- **Relatório em Excel** a cada execução, com três abas: **Resumo** (totais, duração e gráfico),
+  **Detalhe** (todas as linhas, coloridas por status) e **Ação necessária** (só o que pede
+  intervenção, com a orientação do que fazer em cada caso). Sai inclusive de execuções
+  interrompidas, marcado como tal.
+- **Painel web** (`python -m robo.painel`, somente leitura): situação de cada admissão com o horário
+  de cada etapa, e o histórico de execuções com o relatório para baixar. Atualiza sozinho a cada
+  10 segundos, então dá para acompanhar o robô trabalhando.
+- Horários sempre no fuso de Brasília, CPFs sempre mascarados e nenhuma senha em lugar nenhum.
 
 ## Robustez (o que separa este robô de um script)
 | Situação | O que o robô faz |
@@ -90,6 +101,9 @@ As credenciais do portal ficam no arquivo `.env` (gerado pelo `scripts/setup-dev
   gravação do resultado, a próxima execução ainda sabe que a conta encontrada foi criada por ele.
 - **Testes de instabilidade reproduzíveis**: a falha simulada do portal aceita uma semente
   (`PORTAL_FALHA_SEMENTE`), então o teste com 40% de falhas dá sempre o mesmo resultado.
+- **Painel que não confia no próprio banco**: o caminho do relatório vem do estado, mas o painel só
+  entrega arquivos de dentro de `saida/relatorios/`, barrando qualquer tentativa de ler outro arquivo.
+- **Migração automática do estado**: versões novas acrescentam colunas a estados antigos sem perder dados.
 - **Limite conhecido**: se o robô cair exatamente entre o servidor aceitar um e-mail e o estado ser
   gravado, esse e-mail pode sair de novo na retomada (entrega "pelo menos uma vez"). Garantir
   "exatamente uma vez" exigiria apoio do próprio servidor de e-mail.
@@ -110,7 +124,7 @@ As credenciais do portal ficam no arquivo `.env` (gerado pelo `scripts/setup-dev
 | 1 | Fundação: portal simulado, e-mail de teste, planilha fictícia, validações | ✅ |
 | 2 | As etapas do robô (conta, contrato, agenda, e-mail), com verificação prévia | ✅ |
 | 3 | Orquestração: estado, retomada, novas tentativas, recuperação de credenciais | ✅ |
-| 4 | Relatório final e painel de acompanhamento | ⏳ |
+| 4 | Relatório em Excel, histórico de execuções e painel de acompanhamento | ✅ |
 | 5 | Testes de ponta a ponta, README final e demonstração em vídeo | ⏳ |
 
 ## Aprendizados do caminho

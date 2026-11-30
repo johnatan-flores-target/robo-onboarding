@@ -20,3 +20,8 @@ def data_extenso(d: date) -> str:
 
 def cpf_formatado(digitos: str) -> str:
     return f"{digitos[:3]}.{digitos[3:6]}.{digitos[6:9]}-{digitos[9:]}"
+
+
+def contar(quantidade: int, singular: str, plural: str) -> str:
+    """contar(1, "concluída", "concluídas") -> "1 concluída"."""
+    return f"{quantidade} {singular if quantidade == 1 else plural}"

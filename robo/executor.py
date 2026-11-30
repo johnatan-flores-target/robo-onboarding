@@ -15,7 +15,8 @@ Garantias:
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
 from email.message import EmailMessage
 from pathlib import Path
 
@@ -29,6 +30,7 @@ from .emails import PASSAGEIRAS_SMTP, EnviadorSmtp, email_boas_vindas, email_cre
 from .estado import Estado, agora
 from .modelos import Admissao
 from .portal import PortalIdentidade, PortalIndisponivel
+from .relatorio import gerar_relatorio
 from .tentativas import com_tentativas
 from .validacao import validar_admissao
 
@@ -36,6 +38,7 @@ log = logging.getLogger("robo")
 
 CONCLUIDA, REJEITADA, FALHOU, ATENCAO = "concluída", "rejeitada", "falhou", "atenção"
 PASSAGEIRAS_PORTAL = (PortalIndisponivel, TempoEsgotado)
+FUSO = ZoneInfo("America/Sao_Paulo")  # o servidor costuma estar em UTC; o RH lê no horário local
 
 
 @dataclass
@@ -49,6 +52,13 @@ class Resultado:
     login: str = ""
 
 
+class Execucao(list):
+    """Os resultados da execução (é uma lista deles), mais o id no histórico e o relatório gerado."""
+    id: int | None = None
+    relatorio: Path | None = None
+    interrompida: bool = False
+
+
 def executar(
     admissoes: list[Admissao],
     config: Config,
@@ -56,7 +66,8 @@ def executar(
     visivel: bool = False,
     hoje: date | None = None,
     dormir: Callable[[float], None] | None = None,
-) -> list[Resultado]:
+    planilha: str = "admissoes.xlsx",
+) -> Execucao:
     enviar = enviar or EnviadorSmtp(config.smtp_host, config.smtp_porta)
     # Verificação prévia do e-mail: não dá para criar contas e descobrir depois que as
     # credenciais não podem ser enviadas.
@@ -72,8 +83,11 @@ def executar(
     def enviar_com_tentativas(mensagem, descricao):
         com_tentativas(lambda: enviar(mensagem), descricao, PASSAGEIRAS_SMTP, config.tentativas, config.espera_inicial, **extras)
 
-    resultados: list[Resultado] = []
+    resultados = Execucao()
     vistos: dict[str, int] = {}
+    iniciada = datetime.now(FUSO)
+    resultados.id = estado.iniciar_execucao(planilha)
+    resultados.interrompida = True  # vira False só se o laço terminar
 
     with sync_playwright() as p:
         navegador = p.chromium.launch(headless=not visivel, slow_mo=250 if visivel else 0)
@@ -96,9 +110,18 @@ def executar(
                     continue
 
                 _processar(adm, res, estado, portal, no_portal, enviar_com_tentativas, config)
+            resultados.interrompida = False
         finally:
-            # Mesmo com Ctrl+C, fecha o navegador e o estado; o que foi feito já está gravado.
+            # Mesmo com Ctrl+C: fecha o navegador, gera o relatório do que foi feito até ali e
+            # registra a execução no histórico. O trabalho em si já está gravado etapa a etapa.
             navegador.close()
+            try:
+                resultados.relatorio = gerar_relatorio(resultados, config.pasta_saida / "relatorios", planilha,
+                                                       iniciada, datetime.now(FUSO), resultados.interrompida)
+            except Exception as erro:  # noqa: BLE001 - relatório é complemento; não esconde o erro principal
+                log.error("Não foi possível gerar o relatório: %s", erro)
+            estado.finalizar_execucao(resultados.id, resultados, resultados.interrompida,
+                                      str(resultados.relatorio) if resultados.relatorio else None)
             estado.fechar()
     return resultados
 
@@ -106,6 +129,7 @@ def executar(
 def _processar(adm: Admissao, res: Resultado, estado: Estado, portal: PortalIdentidade,
                no_portal, enviar_com_tentativas, config: Config) -> None:
     reg = estado.obter(adm.cpf_digitos, adm.linha)
+    reg.linha, reg.nome, reg.cpf_mascarado = adm.linha, adm.nome, adm.cpf_mascarado  # para o painel
     if reg.status == CONCLUIDA:
         res.status, res.login, res.detalhe = CONCLUIDA, reg.login or "", "já concluída em execução anterior"
         return

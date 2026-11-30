@@ -17,6 +17,7 @@ from pathlib import Path
 
 from .config import RAIZ, Config
 from .executor import ATENCAO, CONCLUIDA, FALHOU, REJEITADA, executar
+from .formatos import contar
 from .planilha import PlanilhaInvalida, ler_admissoes
 from .emails import ServicoDeEmailInacessivel
 from .portal import ErroNoPortal, PortalInacessivel
@@ -51,7 +52,7 @@ def main() -> int:
         return 2
 
     try:
-        resultados = executar(admissoes, config, visivel=args.visivel)
+        resultados = executar(admissoes, config, visivel=args.visivel, planilha=args.planilha.name)
     except (PortalInacessivel, ErroNoPortal, ServicoDeEmailInacessivel) as erro:
         # Problema que impede o robô de começar: mensagem clara, sem rastro técnico na tela.
         logging.getLogger("robo").error(str(erro))
@@ -66,10 +67,18 @@ def main() -> int:
         detalhe = f"[{r.etapa}] {r.detalhe}" if r.etapa else r.detalhe
         print(f"{r.linha:>5}  {r.status:<10} {r.cpf:<15} {r.login:<18} {detalhe}")
     total = Counter(r.status for r in resultados)
-    print(f"\n{total[CONCLUIDA]} concluídas, {total[ATENCAO]} em atenção, {total[REJEITADA]} rejeitadas na validação, {total[FALHOU]} com falha.")
+    print("\n" + ", ".join([
+        contar(total[CONCLUIDA], "concluída", "concluídas"),
+        f"{total[ATENCAO]} em atenção",
+        contar(total[REJEITADA], "rejeitada", "rejeitadas") + " na validação",
+        contar(total[FALHOU], "falha", "falhas"),
+    ]) + ".")
     if total[FALHOU]:
         print("Rode de novo para tentar as que falharam: o que já foi concluído não se repete.")
+    if resultados.relatorio:
+        print(f"Relatório: {resultados.relatorio}")
     print(f"Contratos em {config.pasta_saida / 'contratos'}; e-mails na caixa do Mailpit (porta 8025).")
+    print("Acompanhe também pelo painel: python -m robo.painel")
     return 1 if total[FALHOU] else 0
 
 

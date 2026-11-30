@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block conteudo %}
+<p><a href="/">← Visão geral</a></p>
+<h1>Execução #{{ execucao.id }}</h1>
+<p class="suave">{{ execucao.iniciada_em | hora }} · {{ duracao(execucao.iniciada_em, execucao.terminada_em) }} · planilha {{ execucao.planilha }}
+  {% if execucao.relatorio %} · <a href="/execucoes/{{ execucao.id }}/relatorio">baixar relatório (.xlsx)</a>{% endif %}</p>
+{% if execucao.interrompida %}<p class="aviso">Esta execução foi interrompida antes do fim.</p>{% endif %}
+<div class="tabela"><table>
+  <thead><tr><th>Linha</th><th>Nome</th><th>CPF</th><th>Status</th><th>Etapa</th><th>Login</th><th>Detalhe</th><th>O que fazer</th></tr></thead>
+  <tbody>
+  {% for r in resultados %}
+    <tr>
+      <td>{{ r.linha }}</td><td>{{ r.nome }}</td><td>{{ r.cpf_mascarado }}</td>
+      <td>{% with status=r.status %}{% include "_selo.html" %}{% endwith %}</td>
+      <td>{{ r.etapa or "" }}</td><td>{{ r.login or "" }}</td><td class="suave">{{ r.detalhe or "" }}</td>
+      <td>{{ o_que_fazer(r.status, r.etapa or "", r.detalhe or "", r.linha) }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% endblock %}

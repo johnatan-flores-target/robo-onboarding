@@ -189,3 +189,45 @@ def test_interrompido_com_ctrl_c_retoma_sem_duplicar(subir_portal, planilha, tmp
     # Somando as duas execuções: exatamente um e-mail de cada tipo por pessoa.
     assert set(recebidos(enviados, "Bem-vindo").values()) == {1} and len(recebidos(enviados, "Bem-vindo")) == 8
     assert set(recebidos(enviados, "Seu acesso").values()) == {1} and len(recebidos(enviados, "Seu acesso")) == 8
+
+
+def test_cada_execucao_gera_relatorio_e_entra_no_historico(subir_portal, planilha, tmp_path):
+    from openpyxl import load_workbook
+    from robo.estado import Estado
+    url = subir_portal()
+    primeira = executar(planilha, config(url, tmp_path / "saida"), enviar=lambda m: None, hoje=HOJE)
+    segunda = executar(planilha, config(url, tmp_path / "saida"), enviar=lambda m: None, hoje=HOJE)
+
+    assert primeira.relatorio.exists() and segunda.relatorio.exists()
+    acoes = load_workbook(primeira.relatorio)["Ação necessária"]
+    assert acoes.max_row == 5  # cabeçalho + as 4 rejeitadas
+
+    estado = Estado(tmp_path / "saida" / "estado.db", "segredo-de-teste")
+    historico = estado.execucoes()
+    assert [h["id"] for h in historico] == [segunda.id, primeira.id]
+    assert (historico[1]["concluidas"], historico[1]["rejeitadas"], historico[1]["interrompida"]) == (8, 4, 0)
+    assert len(estado.resultados_da_execucao(primeira.id)) == 12
+    assert {a["nome"] for a in estado.admissoes()} >= {planilha[0].nome}
+
+
+def test_execucao_interrompida_fica_marcada_no_historico(subir_portal, planilha, tmp_path):
+    from robo.estado import Estado
+    url = subir_portal()
+
+    def interrompe(m):
+        raise KeyboardInterrupt
+
+    with pytest.raises(KeyboardInterrupt):
+        executar(planilha, config(url, tmp_path / "saida"), enviar=interrompe, hoje=HOJE)
+    execucao = Estado(tmp_path / "saida" / "estado.db", "segredo-de-teste").execucoes()[0]
+    assert execucao["interrompida"] == 1 and execucao["relatorio"]
+
+
+def test_relatorio_usa_horario_de_brasilia(subir_portal, planilha, tmp_path):
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    from openpyxl import load_workbook
+    execucao = executar(planilha, config(subir_portal(), tmp_path / "saida"), enviar=lambda m: None, hoje=HOJE)
+    inicio = load_workbook(execucao.relatorio)["Resumo"]["B4"].value
+    agora_sp = datetime.now(ZoneInfo("America/Sao_Paulo"))
+    assert inicio.startswith(agora_sp.strftime("%d/%m/%Y %H"))
