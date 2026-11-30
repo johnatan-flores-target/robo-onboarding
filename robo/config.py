@@ -27,11 +27,14 @@ class Config:
     smtp_porta: int
     remetente: str
     pasta_saida: Path
+    segredo_estado: str
+    tentativas: int = 4
+    espera_inicial: float = 1.0
 
     @classmethod
     def do_ambiente(cls, pasta_saida: Path | None = None) -> "Config":
         carregar_env()
-        faltando = [v for v in ("PORTAL_USUARIO", "PORTAL_SENHA") if not os.environ.get(v)]
+        faltando = [v for v in ("PORTAL_USUARIO", "PORTAL_SENHA", "ROBO_SEGREDO_ESTADO") if not os.environ.get(v)]
         if faltando:
             raise SystemExit(f"Defina {', '.join(faltando)} (o scripts/setup-dev.sh gera no .env).")
         return cls(
@@ -42,4 +45,7 @@ class Config:
             smtp_porta=int(os.environ.get("SMTP_PORTA", "1025")),
             remetente=os.environ.get("ROBO_REMETENTE", "rh@nimbus.local"),
             pasta_saida=pasta_saida or RAIZ / "saida",
+            segredo_estado=os.environ["ROBO_SEGREDO_ESTADO"],
+            tentativas=int(os.environ.get("ROBO_TENTATIVAS", "4")),
+            espera_inicial=float(os.environ.get("ROBO_ESPERA_INICIAL", "1")),
         )

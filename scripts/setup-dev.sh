@@ -14,6 +14,13 @@ if [[ ! -f .env ]] || grep -q '^PORTAL_SENHA=$' .env; then
   echo "✓ Credenciais do portal geradas em .env"
 fi
 
+# 1b. Segredo que protege o estado do robô (acrescentado em .env antigos, sem mexer no resto)
+if ! grep -q '^ROBO_SEGREDO_ESTADO=.\+' .env; then
+  sed -i '/^ROBO_SEGREDO_ESTADO=/d' .env
+  echo "ROBO_SEGREDO_ESTADO=$(python3 -c 'import secrets; print(secrets.token_hex(32))')" >> .env
+  echo "✓ Segredo do estado do robô gerado em .env"
+fi
+
 # 2. Ambiente virtual (.venv): isola as dependências do projeto do Python do sistema,
 #    que em distribuições recentes é protegido contra instalações globais (PEP 668).
 # (refaz o .venv se ele existir sem o pip, o que acontece quando o python3-venv falta)

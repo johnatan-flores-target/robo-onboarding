@@ -6,18 +6,30 @@ Montagem e envio dos e-mails. São dois, de propósito:
 """
 import smtplib
 from email.message import EmailMessage
+from email.utils import formatdate, make_msgid
 from html import escape
 from pathlib import Path
 
 from .formatos import data_curta
 from .modelos import Admissao, Conta
 
+PASSAGEIRAS_SMTP = (smtplib.SMTPServerDisconnected, smtplib.SMTPConnectError, ConnectionError, TimeoutError)
+
+
+def _nova_mensagem(remetente: str) -> EmailMessage:
+    """Date e Message-ID: sem eles, servidores reais tendem a tratar a mensagem como suspeita."""
+    msg = EmailMessage()
+    msg["From"] = f"RH Nimbus <{remetente}>"
+    msg["Date"] = formatdate(localtime=True)
+    msg["Message-ID"] = make_msgid(domain=remetente.split("@")[-1])
+    return msg
+
+
 TIPO_DOCX = ("application", "vnd.openxmlformats-officedocument.wordprocessingml.document")
 
 
 def email_boas_vindas(admissao: Admissao, conta: Conta, contrato: Path, convite: bytes, remetente: str) -> EmailMessage:
-    msg = EmailMessage()
-    msg["From"] = f"RH Nimbus <{remetente}>"
+    msg = _nova_mensagem(remetente)
     msg["To"] = admissao.email_pessoal
     msg["Cc"] = admissao.gestor_email
     msg["Subject"] = f"Bem-vindo(a) à Nimbus, {admissao.primeiro_nome}!"
@@ -49,8 +61,7 @@ def email_boas_vindas(admissao: Admissao, conta: Conta, contrato: Path, convite:
 def email_credenciais(admissao: Admissao, conta: Conta, remetente: str) -> EmailMessage:
     if not conta.senha_temporaria:
         raise ValueError("Conta sem senha temporária: não há credenciais para enviar.")
-    msg = EmailMessage()
-    msg["From"] = f"RH Nimbus <{remetente}>"
+    msg = _nova_mensagem(remetente)
     msg["To"] = admissao.email_pessoal
     msg["Subject"] = "Seu acesso à Nimbus"
     msg.set_content(

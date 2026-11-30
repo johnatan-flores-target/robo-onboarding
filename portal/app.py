@@ -8,6 +8,7 @@ Configuração por variáveis de ambiente:
   PORTAL_SEGREDO_SESSAO           chave que assina o cookie de sessão (obrigatória)
   PORTAL_FALHA_PERCENTUAL         0 a 1: chance de o cadastro falhar com 503 (simula instabilidade)
   PORTAL_LENTIDAO_MS              atraso máximo aleatório por requisição (simula lentidão)
+  PORTAL_FALHA_SEMENTE            opcional: torna a sequência de falhas reproduzível (usado nos testes)
   PORTAL_BANCO                    caminho do SQLite (padrão: dados/portal.db)
 """
 import os
@@ -46,6 +47,8 @@ def criar_app() -> FastAPI:
     falha = float(os.environ.get("PORTAL_FALHA_PERCENTUAL", "0"))
     lentidao_ms = int(os.environ.get("PORTAL_LENTIDAO_MS", "0"))
     banco = Path(os.environ.get("PORTAL_BANCO", CAMINHO_PADRAO))
+    semente = os.environ.get("PORTAL_FALHA_SEMENTE")
+    sorteio = random.Random(int(semente)) if semente else random.Random()
 
     app = FastAPI(title="Portal de Identidade (simulado)", docs_url=None, redoc_url=None, openapi_url=None)
     app.add_middleware(SessionMiddleware, secret_key=segredo, same_site="strict", https_only=False, max_age=8 * 3600)
@@ -55,7 +58,7 @@ def criar_app() -> FastAPI:
     @app.middleware("http")
     async def simular_lentidao(request: Request, call_next):
         if lentidao_ms and not request.url.path.startswith("/static"):
-            time.sleep(random.uniform(0, lentidao_ms) / 1000)
+            time.sleep(sorteio.uniform(0, lentidao_ms) / 1000)
         return await call_next(request)
 
     def logado(request: Request) -> bool:
@@ -131,7 +134,7 @@ def criar_app() -> FastAPI:
             return pagina(request, "nova.html", 400, departamentos=DEPARTAMENTOS, valores=valores, erro="Sessão expirada. Tente de novo.")
 
         # Instabilidade simulada: o robô precisa saber lidar com ela.
-        if falha and random.random() < falha:
+        if falha and sorteio.random() < falha:
             return pagina(request, "indisponivel.html", 503)
 
         digitos = re.sub(r"\D", "", cpf)
@@ -164,6 +167,23 @@ def criar_app() -> FastAPI:
         request.session["senha_recem_criada"] = {"conta": conta_id, "senha": senha_temp}
         return RedirectResponse(f"/contas/{conta_id}", status_code=303)
 
+    @app.post("/contas/{conta_id}/nova-senha")
+    def nova_senha(request: Request, conta_id: int, csrf: str = Form("")):
+        """Gera uma nova senha temporária (a anterior deixa de valer). Exibida uma única vez."""
+        if not logado(request):
+            return RedirectResponse("/login", status_code=303)
+        if not csrf_valido(request, csrf):
+            return RedirectResponse(f"/contas/{conta_id}", status_code=303)
+        if falha and sorteio.random() < falha:
+            return pagina(request, "indisponivel.html", 503)
+        senha_temp = gerar_senha_temporaria()
+        with conectar(banco) as con:
+            alteradas = con.execute("UPDATE contas SET senha_hash = ? WHERE id = ?", (hash_senha(senha_temp), conta_id)).rowcount
+        if not alteradas:
+            return pagina(request, "nao_encontrada.html", 404)
+        request.session["senha_recem_criada"] = {"conta": conta_id, "senha": senha_temp, "nova": True}
+        return RedirectResponse(f"/contas/{conta_id}", status_code=303)
+
     @app.get("/contas/{conta_id}", response_class=HTMLResponse)
     def detalhe(request: Request, conta_id: int):
         if not logado(request):
@@ -174,7 +194,8 @@ def criar_app() -> FastAPI:
             return pagina(request, "nao_encontrada.html", 404)
         recem = request.session.pop("senha_recem_criada", None)
         senha = recem["senha"] if recem and recem["conta"] == conta_id else None
-        return pagina(request, "detalhe.html", conta=conta, senha_temporaria=senha)
+        nova = bool(recem and recem.get("nova"))
+        return pagina(request, "detalhe.html", conta=conta, senha_temporaria=senha, senha_nova=nova)
 
     return app
 

@@ -53,11 +53,23 @@ python -m robo                      # em outro terminal: roda o robô sobre dado
 python -m pytest                    # testes (inclui ponta a ponta com navegador real)
 ```
 
-Ao final, o robô mostra um resumo por linha (concluída, rejeitada na validação ou com falha, e em
-qual etapa). Os contratos ficam em `saida/contratos/`, os prints de falhas em `saida/erros/`, o log
+Ao final, o robô mostra um resumo por linha (concluída, em atenção, rejeitada na validação ou com
+falha, e em qual etapa). **Rodar de novo retoma de onde parou**: o que já foi concluído não se
+repete, e as linhas que falharam são tentadas outra vez. Para começar do zero: `python -m robo --zerar-estado`. Os contratos ficam em `saida/contratos/`, os prints de falhas em `saida/erros/`, o log
 em `saida/robo.log`, e os e-mails aparecem na caixa do Mailpit (porta 8025).
 
 As credenciais do portal ficam no arquivo `.env` (gerado pelo `scripts/setup-dev.sh`, fora do Git).
+
+## Robustez (o que separa este robô de um script)
+| Situação | O que o robô faz |
+|----------|-----------------|
+| Portal instável (erro 503, lentidão) | Novas tentativas com espera crescente (1s, 2s, 4s...) e variação aleatória |
+| Robô interrompido (Ctrl+C, queda) | Estado gravado a cada etapa em `saida/estado.db`; a próxima execução continua de onde parou |
+| Rodar duas vezes | Nada se repete: nem conta, nem contrato, nem e-mail |
+| Conta criada, mas a senha nunca chegou | Gera uma nova senha temporária pelo portal e entrega |
+| Conta que já existia antes do robô | Não altera a senha: marca a linha como **atenção** para a TI verificar |
+| E-mail fora do ar antes de começar | Verificação prévia: não cria nenhuma conta |
+| Dado inválido na planilha | Rejeita a linha com o motivo e segue com as demais |
 
 ## Decisões técnicas
 - **Verificação prévia antes de agir**: o robô confere se o portal e o servidor de e-mail respondem
@@ -72,6 +84,15 @@ As credenciais do portal ficam no arquivo `.env` (gerado pelo `scripts/setup-dev
 - **E-mails fictícios em `example.com`**, domínio reservado (RFC 2606) que nunca entrega mensagens:
   mesmo apontado por engano para um servidor real, o robô não alcança pessoas de verdade.
 - **Convite com identificador estável**: rodar o robô de novo atualiza o mesmo evento na agenda.
+- **Estado sem CPF**: cada registro é identificado por um HMAC-SHA256 do CPF com um segredo do `.env`.
+  Um hash comum não bastaria: com só 9 dígitos livres, daria para descobrir o CPF testando todos.
+- **"Criando conta" gravado antes do cadastro**: se o robô cair entre o envio do formulário e a
+  gravação do resultado, a próxima execução ainda sabe que a conta encontrada foi criada por ele.
+- **Testes de instabilidade reproduzíveis**: a falha simulada do portal aceita uma semente
+  (`PORTAL_FALHA_SEMENTE`), então o teste com 40% de falhas dá sempre o mesmo resultado.
+- **Limite conhecido**: se o robô cair exatamente entre o servidor aceitar um e-mail e o estado ser
+  gravado, esse e-mail pode sair de novo na retomada (entrega "pelo menos uma vez"). Garantir
+  "exatamente uma vez" exigiria apoio do próprio servidor de e-mail.
 - **Portal sem API de propósito**: o robô opera a interface, localizando campos pelos rótulos que
   uma pessoa vê, o que torna a automação resistente a mudanças internas do HTML.
 - **Segurança mesmo no sistema simulado**: senhas com PBKDF2 e sal aleatório, comparação em tempo
@@ -88,7 +109,7 @@ As credenciais do portal ficam no arquivo `.env` (gerado pelo `scripts/setup-dev
 |------|---------|--------|
 | 1 | Fundação: portal simulado, e-mail de teste, planilha fictícia, validações | ✅ |
 | 2 | As etapas do robô (conta, contrato, agenda, e-mail), com verificação prévia | ✅ |
-| 3 | Orquestração: estado, retomada, novas tentativas, tratamento de falhas | ⏳ |
+| 3 | Orquestração: estado, retomada, novas tentativas, recuperação de credenciais | ✅ |
 | 4 | Relatório final e painel de acompanhamento | ⏳ |
 | 5 | Testes de ponta a ponta, README final e demonstração em vídeo | ⏳ |
 

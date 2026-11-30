@@ -76,3 +76,28 @@ def test_instabilidade_simulada_retorna_503(criar_cliente):
     entrar(cliente)
     r = nova_conta(cliente)
     assert r.status_code == 503 and "temporariamente indisponível" in r.text
+
+
+def test_gera_nova_senha_temporaria_e_invalida_a_anterior(cliente):
+    import sqlite3
+    import os
+    entrar(cliente)
+    url = nova_conta(cliente).headers["location"]
+    cliente.get(url)  # consome a exibição da senha original
+    hash_antigo = sqlite3.connect(os.environ["PORTAL_BANCO"]).execute("SELECT senha_hash FROM contas").fetchone()[0]
+
+    token = csrf(cliente, url)
+    r = cliente.post(f"{url}/nova-senha", data={"csrf": token}, follow_redirects=False)
+    pagina = cliente.get(r.headers["location"]).text
+    assert "Nova senha temporária gerada" in pagina
+    assert re.search(r'id="senha-temporaria">[A-Za-z0-9]{12}<', pagina)
+    hash_novo = sqlite3.connect(os.environ["PORTAL_BANCO"]).execute("SELECT senha_hash FROM contas").fetchone()[0]
+    assert hash_novo != hash_antigo
+
+
+def test_nova_senha_exige_csrf(cliente):
+    entrar(cliente)
+    url = nova_conta(cliente).headers["location"]
+    cliente.get(url)
+    r = cliente.post(f"{url}/nova-senha", data={"csrf": "forjado"})
+    assert "senha-temporaria" not in r.text

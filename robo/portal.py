@@ -77,6 +77,16 @@ class PortalIdentidade:
         senha = self.page.locator("#senha-temporaria").inner_text()
         return self._ler_conta(senha=senha)
 
+    def gerar_nova_senha(self, cpf: str) -> Conta:
+        """Recupera credenciais nunca entregues: gera uma nova senha temporária pela interface."""
+        if self.buscar_por_cpf(cpf) is None:
+            raise ErroNoPortal("Conta não encontrada para gerar nova senha.")
+        self.page.get_by_role("button", name="Gerar nova senha temporária").click()
+        self.page.wait_for_load_state()
+        if "indisponível" in self.page.get_by_role("heading", level=1).inner_text().lower():
+            raise PortalIndisponivel("Portal temporariamente indisponível (503).")
+        return self._ler_conta(senha=self.page.locator("#senha-temporaria").inner_text())
+
     def _ler_conta(self, senha: str | None) -> Conta:
         return Conta(
             login=self.page.locator("#login").inner_text().strip(),

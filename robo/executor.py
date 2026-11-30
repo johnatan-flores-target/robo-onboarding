@@ -1,7 +1,16 @@
 """
-Executa o onboarding de cada admissão da planilha, etapa por etapa.
-Uma linha com problema nunca derruba as demais: o erro é registrado e o robô segue.
-(Retomada do ponto em que parou e novas tentativas automáticas chegam na Fase 3.)
+Executa o onboarding de cada admissão, etapa por etapa, com estado salvo e novas tentativas.
+
+Garantias:
+- Retomada: cada etapa concluída fica gravada em saida/estado.db na hora. Rodar de novo pula o
+  que já deu certo (inclusive e-mails já enviados) e continua de onde parou.
+- Sem duplicidade: o CPF é consultado no portal antes de qualquer cadastro.
+- Falhas passageiras (portal instável, e-mail fora do ar por instantes) ganham novas tentativas
+  com espera crescente; erros definitivos vão direto para o relatório.
+- Credenciais nunca se perdem: se o robô criou a conta mas não conseguiu entregar a senha, na
+  próxima execução gera uma nova pelo portal. Contas que já existiam antes do robô não têm a
+  senha alterada: a linha fica em "atenção" para alguém verificar.
+- Uma linha com problema nunca derruba as demais.
 """
 import logging
 from collections.abc import Callable
@@ -10,19 +19,23 @@ from datetime import date
 from email.message import EmailMessage
 from pathlib import Path
 
+from playwright.sync_api import TimeoutError as TempoEsgotado
 from playwright.sync_api import sync_playwright
 
 from .agenda import gerar_convite
 from .config import Config
 from .contrato import gerar_contrato
-from .emails import EnviadorSmtp, email_boas_vindas, email_credenciais
+from .emails import PASSAGEIRAS_SMTP, EnviadorSmtp, email_boas_vindas, email_credenciais
+from .estado import Estado, agora
 from .modelos import Admissao
-from .portal import PortalIdentidade
+from .portal import PortalIdentidade, PortalIndisponivel
+from .tentativas import com_tentativas
 from .validacao import validar_admissao
 
 log = logging.getLogger("robo")
 
-CONCLUIDA, REJEITADA, FALHOU = "concluída", "rejeitada", "falhou"
+CONCLUIDA, REJEITADA, FALHOU, ATENCAO = "concluída", "rejeitada", "falhou", "atenção"
+PASSAGEIRAS_PORTAL = (PortalIndisponivel, TempoEsgotado)
 
 
 @dataclass
@@ -42,73 +55,134 @@ def executar(
     enviar: Callable[[EmailMessage], None] | None = None,
     visivel: bool = False,
     hoje: date | None = None,
+    dormir: Callable[[float], None] | None = None,
 ) -> list[Resultado]:
     enviar = enviar or EnviadorSmtp(config.smtp_host, config.smtp_porta)
-    # Verificação prévia do e-mail: a senha temporária só aparece uma vez, então não dá para
-    # criar contas e descobrir depois que as credenciais não podem ser enviadas.
+    # Verificação prévia do e-mail: não dá para criar contas e descobrir depois que as
+    # credenciais não podem ser enviadas.
     if hasattr(enviar, "verificar"):
         enviar.verificar()
-    pasta_contratos = config.pasta_saida / "contratos"
-    pasta_erros = config.pasta_saida / "erros"
+
+    estado = Estado(config.pasta_saida / "estado.db", config.segredo_estado)
+    extras = {"dormir": dormir} if dormir else {}
+
+    def no_portal(acao, descricao):
+        return com_tentativas(acao, descricao, PASSAGEIRAS_PORTAL, config.tentativas, config.espera_inicial, **extras)
+
+    def enviar_com_tentativas(mensagem, descricao):
+        com_tentativas(lambda: enviar(mensagem), descricao, PASSAGEIRAS_SMTP, config.tentativas, config.espera_inicial, **extras)
+
     resultados: list[Resultado] = []
-    vistos: dict[str, int] = {}   # CPF -> primeira linha em que apareceu
+    vistos: dict[str, int] = {}
 
     with sync_playwright() as p:
         navegador = p.chromium.launch(headless=not visivel, slow_mo=250 if visivel else 0)
-        portal = PortalIdentidade(navegador.new_page(), config.portal_url)
-        portal.entrar(config.portal_usuario, config.portal_senha)
-        log.info("Login no portal feito. %d admissões na planilha.", len(admissoes))
+        try:
+            portal = PortalIdentidade(navegador.new_page(), config.portal_url)
+            portal.entrar(config.portal_usuario, config.portal_senha)
+            log.info("Login no portal feito. %d admissões na planilha.", len(admissoes))
 
-        for adm in admissoes:
-            res = Resultado(adm.linha, adm.nome, adm.cpf_mascarado, status=FALHOU)
-            resultados.append(res)
+            for adm in admissoes:
+                res = Resultado(adm.linha, adm.nome, adm.cpf_mascarado, status=FALHOU)
+                resultados.append(res)
 
-            # 1. Validação: linha com problema vai para o relatório, sem travar as outras.
-            problemas = validar_admissao(adm.__dict__, hoje=hoje)
-            if adm.cpf_digitos in vistos:
-                problemas.append(f"CPF repetido na planilha (já está na linha {vistos[adm.cpf_digitos]})")
-            vistos.setdefault(adm.cpf_digitos, adm.linha)
-            if problemas:
-                res.status, res.etapa, res.detalhe = REJEITADA, "validação", "; ".join(problemas)
-                log.warning("Linha %d (%s) rejeitada: %s", adm.linha, adm.cpf_mascarado, res.detalhe)
-                continue
+                problemas = validar_admissao(adm.__dict__, hoje=hoje)
+                if adm.cpf_digitos in vistos:
+                    problemas.append(f"CPF repetido na planilha (já está na linha {vistos[adm.cpf_digitos]})")
+                vistos.setdefault(adm.cpf_digitos, adm.linha)
+                if problemas:
+                    res.status, res.etapa, res.detalhe = REJEITADA, "validação", "; ".join(problemas)
+                    log.warning("Linha %d (%s) rejeitada: %s", adm.linha, adm.cpf_mascarado, res.detalhe)
+                    continue
 
-            etapa = "conta"
-            try:
-                # 2. Conta: consulta antes de criar, para nunca duplicar.
-                conta = portal.buscar_por_cpf(adm.cpf) or portal.criar_conta(adm)
-                res.login = conta.login
-                log.info("Linha %d: conta %s %s.", adm.linha, conta.login, "criada" if conta.recem_criada else "já existia")
-
-                # 3. Contrato
-                etapa = "contrato"
-                contrato = gerar_contrato(adm, conta, pasta_contratos)
-
-                # 4. Convite do primeiro dia
-                etapa = "agenda"
-                convite = gerar_convite(adm, conta, organizador=config.remetente)
-
-                # 5. E-mails (boas-vindas; credenciais só se a senha acabou de ser gerada)
-                etapa = "e-mail"
-                enviar(email_boas_vindas(adm, conta, contrato, convite, config.remetente))
-                if conta.recem_criada:
-                    enviar(email_credenciais(adm, conta, config.remetente))
-                    res.detalhe = "boas-vindas e credenciais enviadas"
-                else:
-                    res.detalhe = "conta já existia: credenciais não reenviadas (senha só é exibida na criação)"
-
-                res.status, res.etapa = CONCLUIDA, ""
-                log.info("Linha %d: onboarding de %s concluído.", adm.linha, conta.login)
-            # Captura ampla de propósito: qualquer erro numa linha (portal fora do ar, dado recusado,
-            # disco cheio) é registrado com a etapa e o print da tela, e o robô segue para a próxima.
-            except Exception as erro:  # noqa: BLE001
-                res.etapa, res.detalhe = etapa, f"{type(erro).__name__}: {erro}"
-                log.error("Linha %d (%s) falhou na etapa %s: %s", adm.linha, adm.cpf_mascarado, etapa, res.detalhe)
-                pasta_erros.mkdir(parents=True, exist_ok=True)
-                try:
-                    portal.print_da_tela(pasta_erros / f"linha{adm.linha}-{etapa}.png")
-                except Exception:  # noqa: BLE001 - o print é ajuda extra; nunca derruba o robô
-                    pass
-
-        navegador.close()
+                _processar(adm, res, estado, portal, no_portal, enviar_com_tentativas, config)
+        finally:
+            # Mesmo com Ctrl+C, fecha o navegador e o estado; o que foi feito já está gravado.
+            navegador.close()
+            estado.fechar()
     return resultados
+
+
+def _processar(adm: Admissao, res: Resultado, estado: Estado, portal: PortalIdentidade,
+               no_portal, enviar_com_tentativas, config: Config) -> None:
+    reg = estado.obter(adm.cpf_digitos, adm.linha)
+    if reg.status == CONCLUIDA:
+        res.status, res.login, res.detalhe = CONCLUIDA, reg.login or "", "já concluída em execução anterior"
+        return
+
+    feito: list[str] = []
+    etapa = "conta"
+    try:
+        # 1. Conta: consulta antes de criar. A marca "criando_conta" vai para o estado ANTES do
+        #    cadastro: se o robô cair entre o envio e a gravação, a próxima execução sabe que a
+        #    conta encontrada no portal foi criada por ele.
+        conta = no_portal(lambda: portal.buscar_por_cpf(adm.cpf), "Consulta ao portal")
+        if conta is None:
+            reg.criando_conta = 1
+            estado.salvar(reg)
+            conta = no_portal(lambda: portal.criar_conta(adm), f"Cadastro da linha {adm.linha}")
+            reg.conta_criada_pelo_robo = 1
+            feito.append("conta criada")
+        elif reg.criando_conta or reg.conta_criada_pelo_robo:
+            reg.conta_criada_pelo_robo = 1
+            feito.append("conta retomada")
+        reg.criando_conta = 0
+        reg.login, reg.email_corporativo = conta.login, conta.email
+        res.login = conta.login
+        estado.salvar(reg)
+
+        # 2. Contrato (refeito só se não existir)
+        etapa = "contrato"
+        if not reg.contrato or not Path(reg.contrato).exists():
+            reg.contrato = str(gerar_contrato(adm, conta, config.pasta_saida / "contratos"))
+            estado.salvar(reg)
+
+        # 3. Convite (barato e com identificador estável: pode ser gerado de novo)
+        etapa = "agenda"
+        convite = gerar_convite(adm, conta, organizador=config.remetente)
+
+        # 4. Boas-vindas, uma única vez
+        etapa = "e-mail de boas-vindas"
+        if not reg.boas_vindas_em:
+            enviar_com_tentativas(email_boas_vindas(adm, conta, Path(reg.contrato), convite, config.remetente),
+                                  f"Boas-vindas da linha {adm.linha}")
+            reg.boas_vindas_em = agora()
+            estado.salvar(reg)
+            feito.append("boas-vindas enviadas")
+
+        # 5. Credenciais, uma única vez
+        etapa = "credenciais"
+        if not reg.credenciais_em:
+            if not reg.conta_criada_pelo_robo:
+                res.status, res.etapa = ATENCAO, "credenciais"
+                res.detalhe = "conta já existia antes do robô: senha não alterada, confirme o acesso com a TI"
+                reg.status, reg.ultimo_erro = ATENCAO, res.detalhe
+                estado.salvar(reg)
+                log.warning("Linha %d (%s): %s", adm.linha, adm.cpf_mascarado, res.detalhe)
+                return
+            if conta.senha_temporaria is None:
+                # Criada pelo robô numa execução anterior, mas a senha nunca chegou: gera outra.
+                conta = no_portal(lambda: portal.gerar_nova_senha(adm.cpf), f"Nova senha da linha {adm.linha}")
+                feito.append("nova senha gerada")
+            enviar_com_tentativas(email_credenciais(adm, conta, config.remetente), f"Credenciais da linha {adm.linha}")
+            reg.credenciais_em = agora()
+            feito.append("credenciais enviadas")
+
+        reg.status, reg.ultimo_erro = CONCLUIDA, None
+        estado.salvar(reg)
+        res.status, res.etapa, res.detalhe = CONCLUIDA, "", ", ".join(feito) or "nada pendente"
+        log.info("Linha %d: onboarding de %s concluído (%s).", adm.linha, conta.login, res.detalhe)
+
+    # Captura ampla de propósito: qualquer erro numa linha é registrado com a etapa e o print
+    # da tela, e o robô segue para a próxima. Ctrl+C (KeyboardInterrupt) não é capturado aqui.
+    except Exception as erro:  # noqa: BLE001
+        res.status, res.etapa, res.detalhe = FALHOU, etapa, f"{type(erro).__name__}: {erro}"
+        reg.status, reg.ultimo_erro = FALHOU, f"[{etapa}] {res.detalhe}"
+        estado.salvar(reg)
+        log.error("Linha %d (%s) falhou na etapa %s: %s", adm.linha, adm.cpf_mascarado, etapa, res.detalhe)
+        pasta_erros = config.pasta_saida / "erros"
+        pasta_erros.mkdir(parents=True, exist_ok=True)
+        try:
+            portal.print_da_tela(pasta_erros / f"linha{adm.linha}-{etapa.replace(' ', '-')}.png")
+        except Exception:  # noqa: BLE001 - o print é ajuda extra; nunca derruba o robô
+            pass

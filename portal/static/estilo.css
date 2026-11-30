@@ -28,3 +28,4 @@ dl { display: grid; grid-template-columns: 11rem 1fr; gap: .4rem; }
 dt { font-weight: 600; }
 dd { margin: 0; }
 footer { text-align: center; color: #666; font-size: .8rem; margin: 2rem 0; }
+.secundario { background: #fff; color: var(--azul); border: 1px solid var(--azul); }

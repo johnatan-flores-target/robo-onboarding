@@ -5,7 +5,7 @@
   <h1>{{ conta.nome }}</h1>
   {% if senha_temporaria %}
     <div class="sucesso" role="status">
-      <p>Conta criada com sucesso.</p>
+      <p>{% if senha_nova %}Nova senha temporária gerada. A anterior deixou de valer.{% else %}Conta criada com sucesso.{% endif %}</p>
       <p>Senha temporária: <strong id="senha-temporaria">{{ senha_temporaria }}</strong></p>
       <p class="aviso">Anote agora: ela não será exibida novamente.</p>
     </div>
@@ -18,5 +18,9 @@
     <dt>Gestor</dt><dd>{{ conta.gestor_email }}</dd>
     <dt>Criada em</dt><dd>{{ conta.criada_em }}</dd>
   </dl>
+  <form method="post" action="/contas/{{ conta.id }}/nova-senha">
+    <input type="hidden" name="csrf" value="{{ csrf }}" />
+    <button type="submit" class="secundario">Gerar nova senha temporária</button>
+  </form>
 </section>
 {% endblock %}
