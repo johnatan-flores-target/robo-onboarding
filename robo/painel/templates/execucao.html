@@ -10,7 +10,7 @@
   <tbody>
   {% for r in resultados %}
     <tr>
-      <td>{{ r.linha }}</td><td>{{ r.nome }}</td><td>{{ r.cpf_mascarado }}</td>
+      <td>{{ r.linha }}</td><td>{{ r.nome }}</td><td class="nowrap">{{ r.cpf_mascarado }}</td>
       <td>{% with status=r.status %}{% include "_selo.html" %}{% endwith %}</td>
       <td>{{ r.etapa or "" }}</td><td>{{ r.login or "" }}</td><td class="suave">{{ r.detalhe or "" }}</td>
       <td>{{ o_que_fazer(r.status, r.etapa or "", r.detalhe or "", r.linha) }}</td>

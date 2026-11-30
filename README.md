@@ -2,135 +2,157 @@
 
 [![CI](https://github.com/johnatantech/robo-onboarding/actions/workflows/ci.yml/badge.svg)](https://github.com/johnatantech/robo-onboarding/actions/workflows/ci.yml)
 
-Robô de **RPA em Python** que automatiza a admissão de novos funcionários a partir de uma planilha
-do RH: cria a conta no portal corporativo **pela interface**, gera o contrato em Word, agenda o
-primeiro dia e envia o e-mail de boas-vindas. Projeto de portfólio com foco em **robustez**:
-retomada do ponto em que parou, sem duplicidade, novas tentativas em falhas passageiras e
-relatório final.
+**Um robô de RPA em Python que transforma a planilha de admissões do RH em contas criadas,
+contratos gerados, convites agendados e e-mails de boas-vindas enviados, sem duplicar nada,
+sem perder senhas e sabendo se recuperar de falhas.**
+
+![O robô preenchendo o portal corporativo sozinho](docs/imagens/robo-em-acao.gif)
+
+*O robô entrando no portal e cadastrando as admissões campo a campo, como uma pessoa faria.*
 
 > Todos os sistemas e dados são fictícios e fazem parte do próprio projeto. Nenhum sistema de
 > terceiros é automatizado e nada é enviado para fora do ambiente.
 
+## Em 30 segundos
+- **Automatiza pela interface** um portal corporativo **sem API** (como muitos sistemas legados),
+  localizando os campos pelos rótulos que uma pessoa vê.
+- **À prova de falhas:** novas tentativas com espera crescente, retomada do ponto em que parou,
+  zero duplicidade e recuperação de credenciais perdidas.
+- **Pensado para quem opera:** relatório em Excel que diz *o que fazer* em cada problema e um
+  painel web de acompanhamento.
+- **Segurança e LGPD desde o início:** CPF mascarado em logs e relatórios, senha nunca gravada,
+  estado protegido por HMAC e dependências fixadas.
+- **70 testes automatizados**, incluindo cenários de ponta a ponta com navegador real: portal
+  instável, Ctrl+C no meio da execução, e-mail fora do ar e conta criada por fora do robô.
+
 ## O processo automatizado
-Para cada linha da planilha de admissões:
+Para cada linha da planilha de admissões, o robô:
 
-1. **Valida** os dados (CPF, e-mails, data de início futura). Linhas com problema vão para o
-   relatório, sem travar as demais.
-2. **Cria a conta** no Portal de Identidade, preenchendo o formulário como uma pessoa faria.
-3. **Gera o contrato** em Word a partir de um modelo.
-4. **Agenda o primeiro dia** com convite de calendário para o funcionário e o gestor.
+1. **Valida** os dados (CPF com dígitos verificadores, e-mails, data de início futura, CPF repetido).
+2. **Consulta o CPF no portal** e só então **cria a conta**, capturando a senha temporária no
+   único momento em que ela aparece.
+3. **Gera o contrato** em Word.
+4. **Cria o convite** do primeiro dia (`.ics`, aceito por Outlook e Gmail).
 5. **Envia dois e-mails**: boas-vindas (contrato e convite anexos, gestor em cópia) e, separado,
-   as credenciais (login e senha temporária, só para o funcionário).
-6. **Registra o resultado** de cada etapa e gera um relatório em Excel.
+   as credenciais (só para o funcionário).
+6. **Registra tudo** no estado, gera o relatório e atualiza o painel.
 
-## Os sistemas simulados
-| Sistema | O que é | Onde |
-|---------|---------|------|
-| Portal de Identidade | Sistema web **sem API** (como muitos legados), com login, CSRF e senha temporária exibida uma única vez | `portal/`, porta 8000 |
-| Caixa de e-mail de teste | [Mailpit](https://mailpit.axllent.org): captura os e-mails enviados e mostra no navegador | porta 8025 |
-| Planilha de admissões | Pessoas fictícias geradas com Faker (CPFs válidos), com 4 linhas problemáticas de propósito | `dados/` |
-
-O portal pode simular **instabilidade** (`PORTAL_FALHA_PERCENTUAL`) e **lentidão**
-(`PORTAL_LENTIDAO_MS`), para demonstrar como o robô se recupera de falhas reais.
-
-## Stack
-| Camada | Tecnologia |
-|--------|-----------|
-| Robô | Python 3.12, Playwright |
-| Documentos | python-docx (contrato), openpyxl (planilhas), icalendar (convites) |
-| Portal simulado | FastAPI, Jinja2, SQLite |
-| Testes | pytest |
-| Ambiente | GitHub Codespaces / Dev Containers, Docker Compose |
-| CI | GitHub Actions |
-
-## Como rodar
-O jeito mais simples é abrir no **GitHub Codespaces**: o ambiente se configura sozinho (dependências,
-navegador do robô, servidor de e-mail, credenciais aleatórias e planilha fictícia).
-
-```bash
-bash scripts/subir-portal.sh        # Portal de Identidade em http://localhost:8000
-python -m robo                      # em outro terminal: roda o robô sobre dados/admissoes.xlsx
-python -m robo.painel               # painel de acompanhamento em http://localhost:8001
-python -m pytest                    # testes (inclui ponta a ponta com navegador real)
-```
-
-Ao final, o robô mostra um resumo por linha (concluída, em atenção, rejeitada na validação ou com
-falha, e em qual etapa) e gera um **relatório em Excel** em `saida/relatorios/`. **Rodar de novo retoma de onde parou**: o que já foi concluído não se
-repete, e as linhas que falharam são tentadas outra vez. Para começar do zero: `python -m robo --zerar-estado`. Os contratos ficam em `saida/contratos/`, os prints de falhas em `saida/erros/`, o log
-em `saida/robo.log`, e os e-mails aparecem na caixa do Mailpit (porta 8025).
-
-As credenciais do portal ficam no arquivo `.env` (gerado pelo `scripts/setup-dev.sh`, fora do Git).
-
-## O que o RH recebe
-- **Relatório em Excel** a cada execução, com três abas: **Resumo** (totais, duração e gráfico),
-  **Detalhe** (todas as linhas, coloridas por status) e **Ação necessária** (só o que pede
-  intervenção, com a orientação do que fazer em cada caso). Sai inclusive de execuções
-  interrompidas, marcado como tal.
-- **Painel web** (`python -m robo.painel`, somente leitura): situação de cada admissão com o horário
-  de cada etapa, e o histórico de execuções com o relatório para baixar. Atualiza sozinho a cada
-  10 segundos, então dá para acompanhar o robô trabalhando.
-- Horários sempre no fuso de Brasília, CPFs sempre mascarados e nenhuma senha em lugar nenhum.
-
-## Robustez (o que separa este robô de um script)
+## Robustez: o que separa este robô de um script
 | Situação | O que o robô faz |
 |----------|-----------------|
 | Portal instável (erro 503, lentidão) | Novas tentativas com espera crescente (1s, 2s, 4s...) e variação aleatória |
-| Robô interrompido (Ctrl+C, queda) | Estado gravado a cada etapa em `saida/estado.db`; a próxima execução continua de onde parou |
+| Robô interrompido (Ctrl+C, queda) | Estado gravado a cada etapa; a próxima execução continua de onde parou |
 | Rodar duas vezes | Nada se repete: nem conta, nem contrato, nem e-mail |
 | Conta criada, mas a senha nunca chegou | Gera uma nova senha temporária pelo portal e entrega |
 | Conta que já existia antes do robô | Não altera a senha: marca a linha como **atenção** para a TI verificar |
 | E-mail fora do ar antes de começar | Verificação prévia: não cria nenhuma conta |
 | Dado inválido na planilha | Rejeita a linha com o motivo e segue com as demais |
 
+## O que o RH recebe
+**Painel de acompanhamento** (somente leitura, atualiza sozinho a cada 10 segundos): situação de
+cada admissão com o horário de cada etapa e o histórico de execuções.
+
+![Painel com a situação de cada admissão e o histórico de execuções](docs/imagens/painel.png)
+
+**Detalhe de cada execução, com a orientação do que fazer** em cada linha que precisa de atenção:
+
+![Detalhe de uma execução no painel, com a coluna "O que fazer"](docs/imagens/painel-execucao.png)
+
+**Relatório em Excel** a cada execução, com três abas (Resumo, Detalhe e Ação necessária), pronto
+para encaminhar ou imprimir. Sai até de execuções interrompidas, marcado como tal.
+
+<img src="docs/imagens/relatorio-resumo.png" alt="Aba de resumo do relatório, com totais e gráfico" width="420">
+
+**E o funcionário recebe** as boas-vindas com contrato e convite anexos (a senha chega em um
+e-mail separado):
+
+<img src="docs/imagens/email-boas-vindas.png" alt="E-mail de boas-vindas com contrato e convite anexos" width="620">
+
+## Os sistemas simulados
+| Sistema | O que é |
+|---------|---------|
+| **Portal de Identidade** (`portal/`) | Sistema web sem API, com login, proteção CSRF, senhas com hash e **senha temporária exibida uma única vez**. Simula instabilidade e lentidão por configuração. |
+| **Caixa de e-mail de teste** | [Mailpit](https://mailpit.axllent.org): captura os e-mails e mostra no navegador (porta 8025). |
+| **Planilha de admissões** (`dados/`) | Pessoas fictícias com CPFs válidos e e-mails em `example.com`, mais 4 linhas com problemas de propósito. |
+
+<img src="docs/imagens/portal-conta-criada.png" alt="Portal de Identidade exibindo a senha temporária da conta recém-criada" width="620">
+
+## Como rodar
+O jeito mais simples é abrir no **GitHub Codespaces**: o ambiente se configura sozinho
+(dependências, navegador do robô, servidor de e-mail, credenciais aleatórias e planilha fictícia).
+
+```bash
+bash scripts/subir-portal.sh        # Portal de Identidade em http://localhost:8000
+python -m robo.painel               # painel em http://localhost:8001 (outro terminal)
+python -m robo                      # o robô, sobre dados/admissoes.xlsx (outro terminal)
+python -m pytest                    # os 70 testes
+```
+
+Opções do robô: `--zerar-estado` (começa do zero), `--gravar-video` (grava a sessão do navegador
+em `saida/videos`, para auditoria) e `--visivel` (mostra o navegador, em máquina com tela).
+
+Os resultados ficam em `saida/`: relatórios, contratos, prints de falhas, vídeos e o log.
+
+## Stack
+| Camada | Tecnologia |
+|--------|-----------|
+| Robô | Python 3.12, Playwright |
+| Documentos | python-docx (contrato), openpyxl (planilhas e relatório), icalendar (convites) |
+| Portal simulado e painel | FastAPI, Jinja2, SQLite |
+| Testes | pytest, com testes de ponta a ponta em navegador real |
+| Ambiente | GitHub Codespaces / Dev Containers (Ubuntu 24.04), Docker Compose |
+| CI | GitHub Actions |
+
 ## Decisões técnicas
-- **Verificação prévia antes de agir**: o robô confere se o portal e o servidor de e-mail respondem
-  antes de criar qualquer conta. Como a senha temporária só aparece uma vez, criar a conta e
-  descobrir depois que o e-mail está fora do ar significaria perder as credenciais.
-- **Consulta antes de criar**: cada CPF é buscado no portal antes do cadastro; rodar o robô de novo
-  reaproveita a conta existente em vez de duplicar.
-- **Uma linha com problema não derruba as outras**: validação, falha no portal ou no e-mail são
-  registradas com a etapa e um print da tela, e o robô segue.
-- **Credenciais em e-mail separado** e senha **nunca** em logs, relatórios ou contratos (a classe
-  `Conta` esconde a senha até na representação em texto).
-- **E-mails fictícios em `example.com`**, domínio reservado (RFC 2606) que nunca entrega mensagens:
-  mesmo apontado por engano para um servidor real, o robô não alcança pessoas de verdade.
-- **Convite com identificador estável**: rodar o robô de novo atualiza o mesmo evento na agenda.
-- **Estado sem CPF**: cada registro é identificado por um HMAC-SHA256 do CPF com um segredo do `.env`.
-  Um hash comum não bastaria: com só 9 dígitos livres, daria para descobrir o CPF testando todos.
-- **"Criando conta" gravado antes do cadastro**: se o robô cair entre o envio do formulário e a
-  gravação do resultado, a próxima execução ainda sabe que a conta encontrada foi criada por ele.
-- **Testes de instabilidade reproduzíveis**: a falha simulada do portal aceita uma semente
-  (`PORTAL_FALHA_SEMENTE`), então o teste com 40% de falhas dá sempre o mesmo resultado.
-- **Painel que não confia no próprio banco**: o caminho do relatório vem do estado, mas o painel só
-  entrega arquivos de dentro de `saida/relatorios/`, barrando qualquer tentativa de ler outro arquivo.
-- **Migração automática do estado**: versões novas acrescentam colunas a estados antigos sem perder dados.
-- **Limite conhecido**: se o robô cair exatamente entre o servidor aceitar um e-mail e o estado ser
-  gravado, esse e-mail pode sair de novo na retomada (entrega "pelo menos uma vez"). Garantir
-  "exatamente uma vez" exigiria apoio do próprio servidor de e-mail.
-- **Portal sem API de propósito**: o robô opera a interface, localizando campos pelos rótulos que
-  uma pessoa vê, o que torna a automação resistente a mudanças internas do HTML.
-- **Segurança mesmo no sistema simulado**: senhas com PBKDF2 e sal aleatório, comparação em tempo
-  constante, proteção CSRF nos formulários e credenciais fora do código.
-- **Dados pessoais protegidos**: CPF mascarado em logs e relatórios (`***.982.247-**`).
+**Segurança e proteção de dados**
+- **Senha nunca gravada**: nem no estado, nem em logs, relatórios ou contratos. A classe `Conta`
+  esconde a senha até na representação em texto, para ela não vazar num log por acidente.
+- **Credenciais em e-mail separado** das boas-vindas, que vão com o gestor em cópia.
+- **Estado sem CPF**: cada registro é identificado por um HMAC-SHA256 do CPF com um segredo do
+  `.env`. Um hash comum não bastaria: com só 9 dígitos livres, daria para descobrir o CPF testando todos.
+- **CPF mascarado** (`***.982.247-**`) em logs, relatórios e no painel.
+- **E-mails fictícios em `example.com`**, domínio reservado (RFC 2606) que nunca entrega mensagens.
+- **Painel que não confia no próprio banco**: só entrega arquivos de dentro de `saida/relatorios/`.
 - **Versões fixas e com pelo menos 14 dias de publicação, inclusive das dependências indiretas**
   (`constraints.txt`). A regra nasceu de um caso real: o `lxml` 6.2.1 saiu no mesmo dia sem pacote
   pronto e quebrava a instalação.
-- **Ambiente virtual (`.venv`)** em vez do Python do sistema, que em distribuições recentes é
-  protegido contra instalações globais (PEP 668).
 
-## Roadmap
-| Fase | Entrega | Status |
-|------|---------|--------|
-| 1 | Fundação: portal simulado, e-mail de teste, planilha fictícia, validações | ✅ |
-| 2 | As etapas do robô (conta, contrato, agenda, e-mail), com verificação prévia | ✅ |
-| 3 | Orquestração: estado, retomada, novas tentativas, recuperação de credenciais | ✅ |
-| 4 | Relatório em Excel, histórico de execuções e painel de acompanhamento | ✅ |
-| 5 | Testes de ponta a ponta, README final e demonstração em vídeo | ⏳ |
+**Engenharia do robô**
+- **Verificação prévia**: confere portal e e-mail antes de criar qualquer conta, porque a senha
+  temporária só aparece uma vez.
+- **"Criando conta" gravado antes do cadastro**: se o robô cair entre o envio do formulário e a
+  gravação do resultado, a próxima execução ainda sabe que a conta foi criada por ele.
+- **Convite com identificador estável**: rodar de novo atualiza o mesmo evento na agenda.
+- **Testes de instabilidade reproduzíveis**: a falha simulada aceita uma semente
+  (`PORTAL_FALHA_SEMENTE`), então o teste com 40% de falhas dá sempre o mesmo resultado.
+- **Migração automática do estado**: versões novas acrescentam colunas a estados antigos sem perder dados.
+- **Horários no fuso de Brasília** no relatório e no painel, mesmo com o servidor em UTC.
+- **Limite conhecido**: se o robô cair exatamente entre o servidor aceitar um e-mail e o estado ser
+  gravado, esse e-mail pode sair de novo na retomada (entrega "pelo menos uma vez"). Garantir
+  "exatamente uma vez" exigiria apoio do próprio servidor de e-mail.
 
 ## Aprendizados do caminho
-- **Codespace em modo de recuperação**: sem pip, sem openssl e com pacotes incompatíveis, a causa era
-  uma só: a construção do ambiente falhou e o GitHub abriu um contêiner Alpine de recuperação
-  (pista: o caminho `linux-alpine` no terminal). A imagem foi trocada por Ubuntu 24.04.
+- **Testar de verdade revela o que o teste unitário não pega.** Rodar o robô com o portal e o
+  e-mail reais mostrou que ele criava contas antes de saber se conseguiria enviar as credenciais,
+  o que deu origem à verificação prévia.
+- **Codespace em modo de recuperação**: sem pip, sem openssl e com pacotes incompatíveis, a causa
+  era uma só: a construção do ambiente falhou e o GitHub abriu um contêiner Alpine de recuperação
+  (pista: o caminho `linux-alpine` no terminal).
+- **Python do sistema protegido (PEP 668)**: a resposta foi um ambiente virtual, que é a boa
+  prática de qualquer forma.
+- **Ligar um controle novo sobre dados antigos tem efeito colateral**: ao passar a guardar estado,
+  o robô não reconhecia as contas criadas antes, e corretamente se recusou a alterar as senhas delas.
+
+## Estrutura
+```
+robo/            o robô: portal, contrato, agenda, e-mails, estado, tentativas, relatório
+robo/painel/     painel web de acompanhamento (somente leitura)
+portal/          Portal de Identidade simulado (o sistema que o robô opera)
+dados/           gerador da planilha fictícia
+tests/           70 testes, incluindo ponta a ponta com navegador real
+scripts/         preparação do ambiente e subida do portal
+docs/imagens/    capturas e o GIF deste README
+```
 
 ## Autor
 **Johnatan Flores**

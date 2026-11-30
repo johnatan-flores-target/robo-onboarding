@@ -231,3 +231,10 @@ def test_relatorio_usa_horario_de_brasilia(subir_portal, planilha, tmp_path):
     inicio = load_workbook(execucao.relatorio)["Resumo"]["B4"].value
     agora_sp = datetime.now(ZoneInfo("America/Sao_Paulo"))
     assert inicio.startswith(agora_sp.strftime("%d/%m/%Y %H"))
+
+
+def test_grava_video_da_sessao_para_auditoria(subir_portal, planilha, tmp_path):
+    pasta = tmp_path / "videos"
+    executar(planilha[:2], config(subir_portal(), tmp_path / "saida"), enviar=lambda m: None, hoje=HOJE, gravar_video=pasta)
+    videos = list(pasta.glob("*.webm"))
+    assert len(videos) == 1 and videos[0].stat().st_size > 10_000

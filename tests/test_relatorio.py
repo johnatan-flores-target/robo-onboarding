@@ -56,3 +56,9 @@ def test_orientacao_para_falha_de_email():
 def test_duracao_curta_sem_minutos(tmp_path):
     caminho = gerar_relatorio(RESULTADOS, tmp_path, "x.xlsx", datetime(2026, 12, 1, 9, 0, 0), datetime(2026, 12, 1, 9, 0, 9))
     assert load_workbook(caminho)["Resumo"]["B6"].value == "9 s"
+
+
+def test_abas_de_tabela_saem_prontas_para_imprimir(tmp_path):
+    ws = gerar(tmp_path)["Ação necessária"]
+    assert ws.page_setup.orientation == "landscape" and ws.page_setup.fitToWidth == 1
+    assert ws.print_title_rows.endswith("$1:$1")  # cabeçalho repetido em cada página

@@ -67,6 +67,7 @@ def executar(
     hoje: date | None = None,
     dormir: Callable[[float], None] | None = None,
     planilha: str = "admissoes.xlsx",
+    gravar_video: Path | None = None,
 ) -> Execucao:
     enviar = enviar or EnviadorSmtp(config.smtp_host, config.smtp_porta)
     # Verificação prévia do e-mail: não dá para criar contas e descobrir depois que as
@@ -90,9 +91,16 @@ def executar(
     resultados.interrompida = True  # vira False só se o laço terminar
 
     with sync_playwright() as p:
-        navegador = p.chromium.launch(headless=not visivel, slow_mo=250 if visivel else 0)
+        # Gravando, as ações ficam um pouco mais lentas para o vídeo ser acompanhável.
+        lento = 250 if visivel else (350 if gravar_video else 0)
+        navegador = p.chromium.launch(headless=not visivel, slow_mo=lento)
+        # Gravação da sessão do navegador (auditoria): prova o que o robô fez em cada tela.
+        contexto = navegador.new_context(
+            viewport={"width": 1100, "height": 720},
+            **({"record_video_dir": str(gravar_video), "record_video_size": {"width": 1100, "height": 720}} if gravar_video else {}),
+        )
         try:
-            portal = PortalIdentidade(navegador.new_page(), config.portal_url)
+            portal = PortalIdentidade(contexto.new_page(), config.portal_url)
             portal.entrar(config.portal_usuario, config.portal_senha)
             log.info("Login no portal feito. %d admissões na planilha.", len(admissoes))
 
@@ -114,6 +122,7 @@ def executar(
         finally:
             # Mesmo com Ctrl+C: fecha o navegador, gera o relatório do que foi feito até ali e
             # registra a execução no histórico. O trabalho em si já está gravado etapa a etapa.
+            contexto.close()  # fecha antes do navegador para o vídeo, se houver, ser finalizado
             navegador.close()
             try:
                 resultados.relatorio = gerar_relatorio(resultados, config.pasta_saida / "relatorios", planilha,

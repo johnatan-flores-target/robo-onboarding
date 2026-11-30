@@ -19,12 +19,12 @@
   <tbody>
   {% for a in admissoes %}
     <tr>
-      <td>{{ a.linha }}</td><td>{{ a.nome or "" }}</td><td>{{ a.cpf_mascarado or "" }}</td><td>{{ a.login or "" }}</td>
+      <td>{{ a.linha }}</td><td>{{ a.nome or "" }}</td><td class="nowrap">{{ a.cpf_mascarado or "" }}</td><td>{{ a.login or "" }}</td>
       <td>{% with status=a.status %}{% include "_selo.html" %}{% endwith %}</td>
       <td>{% if a.login %}<span class="ok">✓</span>{% else %}<span class="pendente">·</span>{% endif %}</td>
       <td>{% if a.contrato %}<span class="ok">✓</span>{% else %}<span class="pendente">·</span>{% endif %}</td>
-      <td>{% if a.boas_vindas_em %}<span class="ok">✓</span> <span class="suave">{{ a.boas_vindas_em | hora }}</span>{% else %}<span class="pendente">·</span>{% endif %}</td>
-      <td>{% if a.credenciais_em %}<span class="ok">✓</span> <span class="suave">{{ a.credenciais_em | hora }}</span>{% else %}<span class="pendente">·</span>{% endif %}</td>
+      <td class="nowrap">{% if a.boas_vindas_em %}<span class="ok">✓</span> <span class="suave nowrap">{{ a.boas_vindas_em | hora }}</span>{% else %}<span class="pendente">·</span>{% endif %}</td>
+      <td class="nowrap">{% if a.credenciais_em %}<span class="ok">✓</span> <span class="suave nowrap">{{ a.credenciais_em | hora }}</span>{% else %}<span class="pendente">·</span>{% endif %}</td>
       <td class="suave">{{ a.ultimo_erro or "" }}</td>
     </tr>
   {% else %}

@@ -124,3 +124,8 @@ def _aba_tabela(ws, resultados, acao: bool):
     ws.freeze_panes = "A2"
     if resultados:
         ws.auto_filter.ref = ws.dimensions  # filtros no cabeçalho
+    # Impressão: paisagem, ajustada à largura da folha, com o cabeçalho repetido em cada página.
+    ws.page_setup.orientation = "landscape"
+    ws.page_setup.fitToWidth, ws.page_setup.fitToHeight = 1, 0
+    ws.sheet_properties.pageSetUpPr.fitToPage = True
+    ws.print_title_rows = "1:1"
