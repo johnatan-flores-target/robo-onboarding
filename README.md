@@ -1,6 +1,6 @@
 # 🤖 Robô de Onboarding: RPA para admissão de funcionários
 
-[![CI](https://github.com/johnatantech/robo-onboarding/actions/workflows/ci.yml/badge.svg)](https://github.com/johnatantech/robo-onboarding/actions/workflows/ci.yml)
+[![CI](https://github.com/johnatan-flores/robo-onboarding/actions/workflows/ci.yml/badge.svg)](https://github.com/johnatan-flores/robo-onboarding/actions/workflows/ci.yml)
 
 **Um robô de RPA em Python que transforma a planilha de admissões do RH em contas criadas,
 contratos gerados, convites agendados e e-mails de boas-vindas enviados, sem duplicar nada,
@@ -157,5 +157,5 @@ docs/imagens/    capturas e o GIF deste README
 ## Autor
 **Johnatan Flores**
 
-- GitHub: [@johnatantech](https://github.com/johnatantech)
-- Portfólio: [johnatantech.github.io](https://johnatantech.github.io)
+- GitHub: [@johnatan-flores](https://github.com/johnatan-flores)
+- Portfólio: [johnatan-flores.github.io](https://johnatan-flores.github.io)
